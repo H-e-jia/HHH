@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>AI Chat Assistant</title>
+
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+<style>
+body {
+    margin: 0;
+    background: #343541;
+    font-family: Arial;
+    color: white;
+}
+
+.container {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+}
+
+.header {
+    text-align: center;
+    padding: 15px;
+    background: #202123;
+    font-weight: bold;
+}
+
+.chat-box {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+}
+
+.msg {
+    display: flex;
+    margin: 10px 0;
+}
+
+.user {
+    justify-content: flex-end;
+}
+
+.ai {
+    justify-content: flex-start;
+}
+
+.bubble {
+    max-width: 60%;
+    padding: 12px 15px;
+    border-radius: 10px;
+    line-height: 1.4;
+    white-space: pre-wrap;
+}
+
+.user .bubble {
+    background: #2b6cff;
+    color: white;
+}
+
+.ai .bubble {
+    background: #444654;
+    color: white;
+}
+
+.input-box {
+    display: flex;
+    padding: 10px;
+    background: #202123;
+}
+
+input {
+    flex: 1;
+    padding: 12px;
+    border: none;
+    border-radius: 8px;
+    outline: none;
+    background: #40414f;
+    color: white;
+}
+
+button {
+    margin-left: 10px;
+    padding: 12px 18px;
+    border: none;
+    border-radius: 8px;
+    background: #2b6cff;
+    color: white;
+    cursor: pointer;
+}
+
+.dot {
+    display: inline-block;
+    animation: blink 1s infinite;
+}
+
+@keyframes blink {
+    0% { opacity: 0.2; }
+    50% { opacity: 1; }
+    100% { opacity: 0.2; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <div class="header">🤖 AI Chat Assistant</div>
+
+    <div class="chat-box" id="chatBox"></div>
+
+    <div class="input-box">
+        <input id="input" placeholder="输入消息..." />
+        <button onclick="send()">发送</button>
+    </div>
+
+</div>
+
+<script>
+
+/* ================================
+   ⭐关键：自动滚动控制开关
+================================ */
+let autoScroll = true;
+
+/* 监听用户是否手动滚动 */
+const chatBox = document.getElementById("chatBox");
+
+chatBox.addEventListener("scroll", () => {
+    // 判断是否接近底部
+    const isAtBottom = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 50;
+
+    autoScroll = isAtBottom;
+});
+
+/* 回车发送 */
+document.getElementById("input").addEventListener("keydown", function(e){
+    if(e.key === "Enter" && !e.shiftKey){
+        e.preventDefault();
+        send();
+    }
+});
+
+/* 发送 */
+async function send() {
+    let input = document.getElementById("input");
+    let text = input.value;
+
+    if (!text) return;
+
+    addMsg("user", text);
+    input.value = "";
+
+    let thinkingId = addThinking();
+
+    try {
+        let res = await fetch("http://127.0.0.1:8000/chat", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({message: text})
+        });
+
+        let data = await res.json();
+
+        removeThinking(thinkingId);
+
+        addTypingMsg(data.reply);
+
+    } catch (e) {
+        removeThinking(thinkingId);
+        addMsg("ai", "请求失败，请检查后端是否启动");
+    }
+}
+
+/* 普通消息 */
+function addMsg(role, text) {
+    let div = document.createElement("div");
+    div.className = "msg " + role;
+
+    let bubble = document.createElement("div");
+    bubble.className = "bubble";
+
+    bubble.innerHTML = marked.parse(text);
+
+    div.appendChild(bubble);
+    chatBox.appendChild(div);
+
+    scrollToBottom();
+}
+
+/* 思考 */
+let thinkingIndex = 0;
+
+function addThinking() {
+    let id = "think_" + thinkingIndex++;
+
+    let div = document.createElement("div");
+    div.className = "msg ai";
+    div.id = id;
+
+    div.innerHTML = `
+        <div class="bubble">
+            🤔 思考中<span class="dot">...</span>
+        </div>
+    `;
+
+    chatBox.appendChild(div);
+
+    scrollToBottom();
+
+    return id;
+}
+
+function removeThinking(id) {
+    let el = document.getElementById(id);
+    if (el) el.remove();
+}
+
+/* ⭐核心：安全滚动（不会打断用户上滑） */
+function scrollToBottom() {
+    if (autoScroll) {
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+}
+
+/* ⭐逐字输出 */
+function addTypingMsg(text) {
+    let div = document.createElement("div");
+    div.className = "msg ai";
+
+    let bubble = document.createElement("div");
+    bubble.className = "bubble";
+
+    div.appendChild(bubble);
+    chatBox.appendChild(div);
+
+    let i = 0;
+    let temp = "";
+
+    function type() {
+        if (i < text.length) {
+            temp += text[i];
+            bubble.innerHTML = marked.parse(temp);
+
+            i++;
+
+            scrollToBottom();
+            setTimeout(type, 15);
+        }
+    }
+
+    type();
+}
+
+</script>
+
+</body>
+</html>
